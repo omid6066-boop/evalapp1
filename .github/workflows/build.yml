@@ -11,7 +11,6 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - run: dotnet workload install maui-android
-      - run: dotnet build EvalApp.csproj -t:InstallAndroidDependencies -f net9.0-android "-p:AndroidSdkDirectory=$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
       - run: dotnet publish EvalApp.csproj -f net9.0-android -c Release
       - uses: actions/upload-artifact@v4
         with:
