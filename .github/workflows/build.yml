@@ -10,8 +10,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+      - name: Pin SDK 9
+        run: |
+          echo '{"sdk":{"version":"9.0.100","rollForward":"latestFeature"}}' > global.json
       - run: dotnet workload install maui-android
-      - run: dotnet publish EvalApp.csproj -f net9.0-android -c Release
+      - run: dotnet publish EvalApp.csproj -f net9.0-android -c Release -p:CheckEolTargetFramework=false
       - uses: actions/upload-artifact@v4
         with:
           name: apk
