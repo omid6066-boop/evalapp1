@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="EvalApp.MainPage"
+             BackgroundColor="#eef1f4">
+	<WebView x:Name="Web"
+	         Source="file:///android_asset/index.html"
+	         Navigating="OnNavigating" />
+</ContentPage>
