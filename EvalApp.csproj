@@ -20,6 +20,11 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<!-- آیکون برنامه: آرم داخل پوشه Resources/Raw/appicon.png -->
+		<MauiIcon Include="Resources\Raw\appicon.png" Color="#FFFFFF" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 	</ItemGroup>
 

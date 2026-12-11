@@ -39,6 +39,18 @@ public partial class MainPage : ContentPage
 	// و پنجره‌ی چاپ اندروید را با کاغذ A4 باز می‌کنیم. در آن پنجره «Save as PDF» را بزنید.
 	void OnNavigating(object? sender, WebNavigatingEventArgs e)
 	{
+		if (e.Url.StartsWith("app://backup", StringComparison.OrdinalIgnoreCase))
+		{
+			e.Cancel = true;
+			_ = BackupAsync();
+			return;
+		}
+		if (e.Url.StartsWith("app://restore", StringComparison.OrdinalIgnoreCase))
+		{
+			e.Cancel = true;
+			_ = RestoreAsync();
+			return;
+		}
 		if (!e.Url.StartsWith("app://print", StringComparison.OrdinalIgnoreCase))
 			return;
 
@@ -51,6 +63,73 @@ public partial class MainPage : ContentPage
 			try { name = Uri.UnescapeDataString(e.Url[(i + 5)..]); } catch { }
 		}
 		PrintPage(name);
+	}
+
+	async Task ShowToast(string message)
+	{
+		try
+		{
+			var js = "window.__toast && window.__toast(" + System.Text.Json.JsonSerializer.Serialize(message) + ")";
+			await Web.EvaluateJavaScriptAsync(js);
+		}
+		catch { }
+	}
+
+	// پشتیبان‌گیری: کاربر محل و نام فایل را انتخاب می‌کند و همه‌ی اطلاعات در آن نوشته می‌شود
+	async Task BackupAsync()
+	{
+#if ANDROID
+		try
+		{
+			var act = MainActivity.Current;
+			if (act == null) return;
+			var uri = await act.PickSaveLocation("eval-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json");
+			if (uri == null) return;
+
+			var b64 = (await Web.EvaluateJavaScriptAsync("window.__exportData()") ?? "").Trim().Trim('"');
+			if (b64.Length == 0 || b64 == "null") throw new InvalidOperationException("no data");
+			var bytes = Convert.FromBase64String(b64);
+
+			using (var os = act.ContentResolver!.OpenOutputStream(uri, "wt")!)
+			{
+				await os.WriteAsync(bytes, 0, bytes.Length);
+				await os.FlushAsync();
+			}
+			await ShowToast("فایل پشتیبان ذخیره شد");
+		}
+		catch (Exception)
+		{
+			await ShowToast("پشتیبان‌گیری انجام نشد. دوباره تلاش کنید.");
+		}
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	// بازیابی: کاربر فایل پشتیبان را انتخاب می‌کند و اطلاعات آن به اطلاعات فعلی اضافه می‌شود
+	async Task RestoreAsync()
+	{
+#if ANDROID
+		try
+		{
+			var act = MainActivity.Current;
+			if (act == null) return;
+			var uri = await act.PickBackupFile();
+			if (uri == null) return;
+
+			using var input = act.ContentResolver!.OpenInputStream(uri)!;
+			using var ms = new MemoryStream();
+			await input.CopyToAsync(ms);
+			var b64 = Convert.ToBase64String(ms.ToArray());
+			await Web.EvaluateJavaScriptAsync("window.__importData('" + b64 + "')");
+		}
+		catch (Exception)
+		{
+			await ShowToast("بازیابی انجام نشد. دوباره تلاش کنید.");
+		}
+#else
+		await Task.CompletedTask;
+#endif
 	}
 
 	void PrintPage(string jobName)
