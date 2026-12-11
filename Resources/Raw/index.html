@@ -108,6 +108,7 @@ body{
 .sec.s2{--c1:#9b4dea; --c2:#d6246e; --tint:var(--t2)}
 .sec.s3{--c1:#fb8500; --c2:#d62828; --tint:var(--t3)}
 .sec.s4{--c1:#13c08f; --c2:#0b6b8a; --tint:var(--t4)}
+.sec.s5{--c1:#6c63ff; --c2:#2f6fe4; --tint:var(--t1)}
 .sec-h{
   margin:0; padding:11px 16px; font-size:16px; font-weight:700; line-height:1.5; color:#fff;
   background:linear-gradient(135deg,var(--c1),var(--c2)); opacity:.94; text-shadow:0 1px 2px rgba(0,0,0,.35);
@@ -382,6 +383,19 @@ body.typing .bar{display:none}
         </div>
       </div>
       <p class="hint">در فرم چاپی، جای امضا به‌صورت کادر خالی می‌آید تا با دست امضا کنید.</p>
+    </div>
+  </section>
+
+  <section class="sec s5" aria-labelledby="h-bk">
+    <h2 class="sec-h" id="h-bk">پشتیبان‌گیری و بازیابی</h2>
+    <div class="sec-b">
+      <p class="hint">همه ارزیابی‌های ذخیره‌شده، عنوان‌ها و متن‌های پیشنهادی در یک فایل ذخیره می‌شوند و محل ذخیره‌ی آن را خودتان انتخاب می‌کنید. فایل را جای امنی نگه دارید (مثلاً حافظه‌ی گوشی یا Google Drive)؛ با آن می‌توانید بعد از حذف برنامه یا روی گوشی دیگر اطلاعات را برگردانید.</p>
+      <p class="hint">بازیابی چیزی را پاک نمی‌کند؛ اطلاعات فایل به اطلاعات فعلی اضافه می‌شود.</p>
+      <div class="row-btns">
+        <button type="button" class="btn col b-save" id="backup">پشتیبان‌گیری</button>
+        <button type="button" class="btn col b-open" id="restore">بازیابی از فایل</button>
+      </div>
+      <input type="file" id="restore-file" accept=".json,application/json" hidden>
     </div>
   </section>
 </div>
@@ -970,7 +984,81 @@ function exportPdf(){
   }
 }
 
+/* ---------- backup and restore ---------- */
+function exportObj(){
+  return {app:'evalform',version:1,exportedAt:new Date().toISOString(),saves:readLocal(),catalog:cat,phrases:phr};
+}
+function toB64(str){
+  var b=new TextEncoder().encode(str), s='';
+  for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
+  return btoa(s);
+}
+function fromB64(b64){
+  var s=atob(b64), b=new Uint8Array(s.length);
+  for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);
+  return new TextDecoder().decode(b);
+}
+function importObj(o){
+  if(!o||o.app!=='evalform'||!Array.isArray(o.saves))throw new Error('bad file');
+  var cur={};readLocal().forEach(function(r){cur[r.id]=r;});
+  var added=0, updated=0;
+  o.saves.forEach(function(r){
+    if(!r||!r.id)return;
+    var p=cur[r.id];
+    if(!p){writeLocal(r);added++;}
+    else if((r.updatedAt||0)>(p.updatedAt||0)){writeLocal(r);updated++;}
+  });
+  function union(dst,src){(src||[]).forEach(function(x){if(typeof x==='string'&&dst.indexOf(x)<0)dst.push(x);});}
+  var c=o.catalog||{};
+  union(cat.t1,c.t1);union(cat.t2,c.t2);union(cat.ev,c.ev);
+  Object.keys(c.link||{}).forEach(function(k){cat.link[k]=cat.link[k]||[];union(cat.link[k],c.link[k]);});
+  (o.phrases||[]).forEach(function(p){
+    if(!p||typeof p.t!=='string')return;
+    var i=-1;for(var j=0;j<phr.length;j++){if(phr[j].t===p.t){i=j;break;}}
+    if(i<0)phr.push({t:p.t,k:Array.isArray(p.k)?p.k:[]});else union(phr[i].k,p.k);
+  });
+  saveCat();savePhr();
+  return {added:added,updated:updated};
+}
+function importDone(r){
+  toast('بازیابی شد: '+nf(r.added)+' ارزیابی جدید'+(r.updated?'، '+nf(r.updated)+' ارزیابی به‌روز شد':''));
+}
+/* called by the Android app (it owns the file picker) */
+window.__exportData=function(){return toB64(JSON.stringify(exportObj()));};
+window.__importData=function(b64){
+  try{importDone(importObj(JSON.parse(fromB64(b64))));return 'ok';}
+  catch(e){toast('این فایل، پشتیبان معتبر این برنامه نیست.');return 'error';}
+};
+window.__toast=function(m){toast(m);};
+function isApp(){return /\bwv\b/.test(navigator.userAgent);}
+function doBackup(){
+  rememberTitles();rememberPhrases();
+  if(isApp()){location.href='app://backup';return;}
+  try{
+    var blob=new Blob([JSON.stringify(exportObj())],{type:'application/json'});
+    var a=el('a',{href:URL.createObjectURL(blob),download:'eval-backup.json'});
+    document.body.append(a);a.click();a.remove();
+    toast('فایل پشتیبان ساخته شد');
+  }catch(e){toast('پشتیبان‌گیری انجام نشد.');}
+}
+function doRestore(){
+  if(isApp()){location.href='app://restore';return;}
+  $('#restore-file').click();
+}
+$('#restore-file').addEventListener('change',function(e){
+  var f=e.target.files&&e.target.files[0];e.target.value='';
+  if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{importDone(importObj(JSON.parse(String(rd.result))));}
+    catch(x){toast('این فایل، پشتیبان معتبر این برنامه نیست.');}
+  };
+  rd.readAsText(f);
+});
+
 /* ---------- wiring ---------- */
+$('#backup').addEventListener('click',doBackup);
+$('#restore').addEventListener('click',doRestore);
 var inT1=$('#title'), inT2=$('#title2'), inEv=$('#eval-name');
 inT1.addEventListener('input',function(e){state.title=e.target.value;changed();});
 inT2.addEventListener('input',function(e){state.title2=e.target.value;changed();});
