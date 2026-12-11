@@ -20,8 +20,14 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<!-- فرم HTML و فونت اختیاری داخل پوشه Resources/Raw هستند -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+		<!-- خود فرم داخل برنامه جاسازی می‌شود تا همیشه پیدا شود؛ اگر فایل Resources/Raw/index.html نباشد، ساخت با خطا متوقف می‌شود -->
+		<EmbeddedResource Include="Resources\Raw\index.html" LogicalName="index.html" />
 	</ItemGroup>
 
 </Project>

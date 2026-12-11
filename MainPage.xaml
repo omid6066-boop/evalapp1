@@ -3,7 +3,5 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="EvalApp.MainPage"
              BackgroundColor="#eef1f4">
-	<WebView x:Name="Web"
-	         Source="file:///android_asset/index.html"
-	         Navigating="OnNavigating" />
+	<WebView x:Name="Web" Navigating="OnNavigating" />
 </ContentPage>
