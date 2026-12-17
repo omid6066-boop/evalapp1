@@ -27,12 +27,12 @@ public class MainActivity : MauiAppCompatActivity
 	}
 
 	// پنجره‌ی انتخاب محل و نام فایل برای ذخیره‌ی پشتیبان
-	public Task<Android.Net.Uri?> PickSaveLocation(string fileName)
+	public Task<Android.Net.Uri?> PickSaveLocation(string fileName, string mime = "application/json")
 	{
 		pending = new TaskCompletionSource<Android.Net.Uri?>();
 		var intent = new Intent(Intent.ActionCreateDocument);
 		intent.AddCategory(Intent.CategoryOpenable);
-		intent.SetType("application/json");
+		intent.SetType(mime);
 		intent.PutExtra(Intent.ExtraTitle, fileName);
 		StartActivityForResult(intent, ReqSave);
 		return pending.Task;
