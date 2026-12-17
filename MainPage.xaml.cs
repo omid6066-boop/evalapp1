@@ -45,6 +45,28 @@ public partial class MainPage : ContentPage
 			_ = BackupAsync();
 			return;
 		}
+		if (e.Url.StartsWith("app://savefile", StringComparison.OrdinalIgnoreCase))
+		{
+			e.Cancel = true;
+			var q = e.Url.IndexOf('?');
+			string fname = "file.xlsx", mime = "application/octet-stream";
+			if (q >= 0)
+			{
+				foreach (var part in e.Url[(q + 1)..].Split('&'))
+				{
+					var kv = part.Split('=', 2);
+					if (kv.Length != 2) continue;
+					try
+					{
+						if (kv[0] == "name") fname = Uri.UnescapeDataString(kv[1]);
+						else if (kv[0] == "mime") mime = Uri.UnescapeDataString(kv[1]);
+					}
+					catch { }
+				}
+			}
+			_ = SaveFileAsync(fname, mime);
+			return;
+		}
 		if (e.Url.StartsWith("app://restore", StringComparison.OrdinalIgnoreCase))
 		{
 			e.Cancel = true;
@@ -100,6 +122,37 @@ public partial class MainPage : ContentPage
 		catch (Exception)
 		{
 			await ShowToast("پشتیبان‌گیری انجام نشد. دوباره تلاش کنید.");
+		}
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	// ذخیره‌ی فایل ساخته‌شده توسط صفحه (مثلاً Excel): کاربر محل ذخیره را انتخاب می‌کند
+	async Task SaveFileAsync(string fileName, string mime)
+	{
+#if ANDROID
+		try
+		{
+			var act = MainActivity.Current;
+			if (act == null) return;
+			var uri = await act.PickSaveLocation(fileName, mime);
+			if (uri == null) return;
+
+			var b64 = (await Web.EvaluateJavaScriptAsync("window.__getFile()") ?? "").Trim().Trim('"');
+			if (b64.Length == 0 || b64 == "null") throw new InvalidOperationException("no data");
+			var bytes = Convert.FromBase64String(b64);
+
+			using (var os = act.ContentResolver!.OpenOutputStream(uri, "wt")!)
+			{
+				await os.WriteAsync(bytes, 0, bytes.Length);
+				await os.FlushAsync();
+			}
+			await ShowToast("فایل ذخیره شد");
+		}
+		catch (Exception)
+		{
+			await ShowToast("ذخیره‌ی فایل انجام نشد. دوباره تلاش کنید.");
 		}
 #else
 		await Task.CompletedTask;
