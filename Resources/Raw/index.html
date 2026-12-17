@@ -320,6 +320,17 @@ body.typing .bar{display:none}
   #print{display:block}
 }
 
+/* ---------- calendar ---------- */
+.cal-h{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:10px}
+.cal-h b{flex:1; text-align:center; font-size:16px}
+.cal-n{min-width:42px; padding:6px 0; flex:0 0 auto}
+.cal{display:grid; grid-template-columns:repeat(7,1fr); gap:6px}
+.cal-w{text-align:center; font-size:12.5px; font-weight:700; color:var(--muted)}
+.cal-d{font:inherit; font-size:15px; min-height:42px; border-radius:12px; border:1px solid var(--gline); color:var(--ink); cursor:pointer; background:var(--glass-s);
+  box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge)}
+.cal-d.td{border:2px solid #fb8500}
+.cal-d.on{color:#fff; background:linear-gradient(180deg,#13c08f,#0b6b8a); border-color:rgba(255,255,255,.55)}
+
 /* ---------- comparison screen ---------- */
 #cmp{position:fixed; inset:0; z-index:40; overflow:auto; background:inherit; background-color:var(--base);
   padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(30px + env(safe-area-inset-bottom,0px));
@@ -341,6 +352,7 @@ body.typing .bar{display:none}
 .ct tr.top1 td{background:var(--hi-t)}
 .ct tr.avg td{background:var(--t3)}
 .ct .fi{width:90px; min-height:38px; padding:4px 6px; text-align:center}
+.ct .fr{width:120px; min-height:34px; padding:2px 6px; font-size:13px; margin-top:4px}
 .ct .fh{width:120px; min-height:36px; padding:4px 6px; font-size:13px; text-align:center}
 .ct.fac td:first-child,.ct.fac th:first-child{position:sticky; inset-inline-start:0; background:var(--glass-s)}
 .pc{border-top:1px dashed var(--line); padding:10px 0}
@@ -362,6 +374,7 @@ body.cmp-open>.wrap,body.cmp-open>.bar{visibility:hidden}
 #print .pbox ul{margin:.1em 0 .2em; padding-inline-start:1.4em}
 #print .pl{font-weight:700; color:#555; font-size:.9em; margin-top:.2em}
 #print .pchart{break-inside:avoid}
+#print .pnote{font-size:.85em; margin:.3em 0 0}
 </style>
 </head>
 <body>
@@ -436,7 +449,8 @@ body.cmp-open>.wrap,body.cmp-open>.bar{visibility:hidden}
       <div class="field">
         <label class="cap" for="eval-date">تاریخ</label>
         <div class="date-row">
-          <input id="eval-date" type="text" placeholder="مثلاً ۱۴۰۵/۰۹/۱۹" autocomplete="off">
+          <input id="eval-date" type="text" inputmode="numeric" enterkeyhint="done" placeholder="مثلاً ۱۴۰۵/۰۹/۱۹" autocomplete="off">
+          <button type="button" class="btn" id="cal-btn">تقویم</button>
           <button type="button" class="btn" id="today">امروز</button>
         </div>
       </div>
@@ -1101,7 +1115,7 @@ function importObj(o){
   });
   var st=o.sites;
   if(st&&Array.isArray(st.fields)){
-    st.fields.forEach(function(f){if(f&&f.id&&!sites.fields.some(function(x){return x.id===f.id;}))sites.fields.push({id:f.id,label:String(f.label||'')});});
+    st.fields.forEach(function(f){if(f&&f.id&&!sites.fields.some(function(x){return x.id===f.id;}))sites.fields.push({id:f.id,label:String(f.label||''),role:f.role});});
     Object.keys(st.vals||{}).forEach(function(pl){
       sites.vals[pl]=sites.vals[pl]||{};
       Object.keys(st.vals[pl]||{}).forEach(function(fid){if(sites.vals[pl][fid]==null||sites.vals[pl][fid]==='')sites.vals[pl][fid]=st.vals[pl][fid];});
@@ -1153,13 +1167,17 @@ $('#restore-file').addEventListener('change',function(e){
 var KEY_SITES='ev-sites-v1';
 var DEF_FIELDS=[['f_st','تعداد ایستگاه'],['f_km','کیلومتر تحت پوشش'],['f_fs','تعداد نیروی قسمت'],['f_ph','تعداد نیروی فیزیکی'],
   ['f_all','تعداد کل نیرو'],['f_car','تعداد ماشین'],['f_mot','تعداد موتور'],['f_cam','تعداد دوربین'],['f_stc','تعداد ایستگاه تحت پوشش']];
-var sites={fields:[],vals:{}};
+var DEF_ROLE={f_st:'load',f_km:'load',f_stc:'load',f_fs:'res',f_ph:'res',f_car:'res',f_mot:'res',f_cam:'res',f_all:'none'};
+var ROLES=[['load','بار کاری'],['res','امکانات'],['none','بی‌اثر']];
+function roleOf(f){return f.role||DEF_ROLE[f.id]||'none';}
+var sites={fields:[],vals:{},w:0.3};
+function wOf(){return (typeof sites.w==='number'&&sites.w>=0&&sites.w<=1)?sites.w:0.3;}
 (function(){
   var raw=null;
   try{raw=localStorage.getItem(KEY_SITES);}catch(e){}
   try{
     var s=JSON.parse(raw||'null');
-    if(s&&Array.isArray(s.fields)){sites.fields=s.fields.filter(function(f){return f&&f.id;});sites.vals=s.vals||{};}
+    if(s&&Array.isArray(s.fields)){sites.fields=s.fields.filter(function(f){return f&&f.id;});sites.vals=s.vals||{};if(typeof s.w==='number')sites.w=s.w;}
   }catch(e){}
   if(!raw)sites.fields=DEF_FIELDS.map(function(d){return {id:d[0],label:d[1]};});
 })();
@@ -1215,10 +1233,8 @@ function analyze(){
       strong:[],weak:[],weakCrit:[]});
   });
   places.forEach(function(p){
-    p.pct=p.avgScore/20*100;
-    p.rank=1+places.filter(function(q){return q.avgScore>p.avgScore;}).length;
-    p.grade=gradeOf(p.avgScore);
   });
+  applyAdjust(places);
   var topicStat={};
   topics.forEach(function(t){
     var arr=places.filter(function(p){return p.cells[t];});
@@ -1252,6 +1268,40 @@ function analyze(){
   });
   var all=uniq(placeNames.concat(cat.t2));
   return {places:places,topics:topics,topicStat:topicStat,allPlaces:all};
+}
+/* equipment and workload: a section with more equipment or a smaller workload than the others
+   gets a factor below 1; a section with less equipment or a bigger workload gets a factor above 1 */
+function relIndex(places,role){
+  var fields=sites.fields.filter(function(f){return roleOf(f)===role;}), acc={};
+  places.forEach(function(p){acc[p.name]=[];});
+  fields.forEach(function(f){
+    var vals={}, sum=0, cnt=0;
+    places.forEach(function(p){var n=fnum(fieldVal(p.name,f.id));if(!isNaN(n)&&n>0){vals[p.name]=n;sum+=n;cnt++;}});
+    if(!cnt)return;
+    var m=sum/cnt;
+    places.forEach(function(p){if(vals[p.name]!=null)acc[p.name].push(Math.max(.25,Math.min(4,vals[p.name]/m)));});
+  });
+  var r={};places.forEach(function(p){r[p.name]=acc[p.name].length?mean(acc[p.name]):null;});
+  return r;
+}
+function applyAdjust(places){
+  var w=wOf(), R=relIndex(places,'res'), L=relIndex(places,'load');
+  places.forEach(function(p){
+    var r=R[p.name], l=L[p.name];
+    p.hasFac=(r!=null||l!=null);
+    p.factor=Math.max(.5,Math.min(2,(l==null?1:l)/(r==null?1:r)));
+  });
+  var mb=mean(places.map(function(p){return p.avgScore;})), ma=mean(places.map(function(p){return p.avgScore*p.factor;}));
+  places.forEach(function(p){
+    p.adjN=p.avgScore*p.factor*(ma?mb/ma:1);
+    p.final=Math.min(20,(1-w)*p.avgScore+w*p.adjN);
+    p.pct=p.final/20*100;
+    p.grade=gradeOf(p.final);
+  });
+  places.forEach(function(p){
+    p.rank=1+places.filter(function(q){return q.final>p.final;}).length;
+    p.rankBase=1+places.filter(function(q){return q.avgScore>p.avgScore;}).length;
+  });
 }
 function byRank(A){return A.places.slice().sort(function(a,b){return a.rank-b.rank||fa(a.name,b.name);});}
 function fieldVal(place,fid){var v=(sites.vals[place]||{})[fid];return v==null?'':v;}
@@ -1456,14 +1506,18 @@ function buildXlsx(A){
     r1.push(row);
   });
   /* sheet 2: normalised score and rank */
-  var finalCol=colL(nt+1), r2=[[S('امتیاز هر موضوع (میانگین امتیاز معیارها از ۲۰) و امتیاز نهایی بخش‌ها',5)],
-    [S('امتیاز نهایی = میانگین امتیاز موضوع‌ها. وضعیت: ۱۵ تا ۲۰ عالی، ۸ تا ۱۴ متوسط، ۱ تا ۷ ضعیف.',0)],
-    {c:[S('بخش',1)].concat(T.map(function(t){return S(t,1);}),[S('امتیاز نهایی (از ۲۰)',1),S('درصد',1),S('رتبه',1),S('وضعیت',1)]),h:34}];
+  var baseCol=colL(nt+1), facCol=colL(nt+2), adjCol=colL(nt+3), finalCol=colL(nt+4), w=wOf();
+  var r2=[[S('امتیاز هر موضوع (میانگین امتیاز معیارها از ۲۰) و امتیاز نهایی بخش‌ها',5)],
+    [S('تأثیر امکانات (۰ تا ۱):',7),Nn(w,3),S('امتیاز نهایی = (۱−تأثیر)×امتیاز ارزیابی + تأثیر×امتیاز تعدیل‌شده. ضریب امکانات بالاتر از ۱ یعنی امکانات کمتر یا بار کاری بیشتر. وضعیت: ۱۵ تا ۲۰ عالی، ۸ تا ۱۴ متوسط، ۱ تا ۷ ضعیف.',0)],
+    {c:[S('بخش',1)].concat(T.map(function(t){return S(t,1);}),[S('امتیاز ارزیابی (از ۲۰)',1),S('ضریب امکانات',1),S('امتیاز تعدیل‌شده',1),S('امتیاز نهایی (از ۲۰)',1),S('درصد',1),S('رتبه',1),S('وضعیت',1)]),h:34}];
   var firstRow=4, lastRow=3+np;
   P.forEach(function(p,i){
     var rr=4+i, row=[S(p.name,7)];
     T.forEach(function(t){row.push(p.cells[t]?Nn(Math.round(p.cells[t].per*100)/100,3):S('',2));});
     row.push(Fm('AVERAGE(B'+rr+':'+colL(nt)+rr+')',p.avgScore,3));
+    row.push(Nn(Math.round(p.factor*1000)/1000,3));
+    row.push(Nn(Math.round(p.adjN*100)/100,3));
+    row.push(Fm('MIN(20,(1-$B$2)*'+baseCol+rr+'+$B$2*'+adjCol+rr+')',p.final,3));
     row.push(Fm(finalCol+rr+'/20*100',p.pct,6));
     row.push(Fm('RANK('+finalCol+rr+',$'+finalCol+'$'+firstRow+':$'+finalCol+'$'+lastRow+')',p.rank,4));
     row.push(Fm('IF('+finalCol+rr+'>=15,"عالی",IF('+finalCol+rr+'>=8,"متوسط","ضعیف"))',p.grade,8,true));
@@ -1471,7 +1525,10 @@ function buildXlsx(A){
   });
   var mrow=['میانگین همه بخش‌ها'].map(function(x){return S(x,7);});
   T.forEach(function(t,j){var cl=colL(1+j);mrow.push(Fm('IFERROR(AVERAGE('+cl+firstRow+':'+cl+lastRow+'),"")',A.topicStat[t].mean,3));});
-  mrow.push(Fm('AVERAGE('+finalCol+firstRow+':'+finalCol+lastRow+')',mean(P.map(function(p){return p.avgScore;})),3));
+  mrow.push(Fm('AVERAGE('+baseCol+firstRow+':'+baseCol+lastRow+')',mean(P.map(function(p){return p.avgScore;})),3));
+  mrow.push(null);
+  mrow.push(Fm('AVERAGE('+adjCol+firstRow+':'+adjCol+lastRow+')',mean(P.map(function(p){return p.adjN;})),3));
+  mrow.push(Fm('AVERAGE('+finalCol+firstRow+':'+finalCol+lastRow+')',mean(P.map(function(p){return p.final;})),3));
   r2.push(mrow);
   /* sheet 3: facilities */
   var r3=[[S('امکانات هر بخش',5)],[S('تاریخ گزارش: '+today,0)],
@@ -1487,9 +1544,9 @@ function buildXlsx(A){
   /* sheet 4: ranking, strengths, weaknesses */
   var ranked=byRank(A);
   var r4=[[S('رتبه‌بندی و مقایسه عملکرد بخش‌ها',5)],[S('تاریخ گزارش: '+today,0)],
-    {c:[S('رتبه',1),S('بخش',1),S('امتیاز نهایی (از ۲۰)',1),S('درصد',1),S('وضعیت',1),S('نقاط قوت',1),S('نقاط ضعف',1),S('معیارهای نیازمند توجه',1)],h:34}];
+    {c:[S('رتبه',1),S('بخش',1),S('امتیاز ارزیابی',1),S('ضریب امکانات',1),S('امتیاز نهایی (از ۲۰)',1),S('درصد',1),S('وضعیت',1),S('نقاط قوت',1),S('نقاط ضعف',1),S('معیارهای نیازمند توجه',1)],h:34}];
   ranked.forEach(function(p){
-    r4.push([Nn(p.rank,4),S(p.name,7),Nn(Math.round(p.avgScore*100)/100,3),Nn(Math.round(p.pct*10)/10,6),S(p.grade,8),
+    r4.push([Nn(p.rank,4),S(p.name,7),Nn(Math.round(p.avgScore*100)/100,3),Nn(Math.round(p.factor*1000)/1000,3),Nn(Math.round(p.final*100)/100,3),Nn(Math.round(p.pct*10)/10,6),S(p.grade,8),
       S(p.strong.map(function(s){return '• '+s.txt;}).join('\n')||'—',2),
       S(p.weak.map(function(s){return '• '+s.txt;}).join('\n')||'—',2),
       S(p.weakCrit.map(function(s){return '• '+s;}).join('\n')||'—',2)]);
@@ -1506,7 +1563,7 @@ function buildXlsx(A){
   var catsF="'"+SN2+"'!$A$4:$A$"+(3+np), cats=P.map(function(p){return p.name;});
   var ch1=chartXml({title:'امتیاز نهایی بخش‌ها (از ۲۰)',cats:{f:catsF,vals:cats},max:20,labels:true,
     series:[{nameRef:"'"+SN2+"'!$"+finalCol+'$3',name:'امتیاز نهایی (از ۲۰)',valRef:"'"+SN2+"'!$"+finalCol+'$4:$'+finalCol+'$'+(3+np),
-      vals:P.map(function(p){return Math.round(p.avgScore*100)/100;}),color:'0096C7'}]});
+      vals:P.map(function(p){return Math.round(p.final*100)/100;}),color:'0096C7'}]});
   var ch2=chartXml({title:'مقایسه امتیاز موضوع‌ها در بخش‌ها (از ۲۰)',cats:{f:catsF,vals:cats},max:20,labels:false,
     series:T.map(function(t,j){var cl=colL(1+j);return {nameRef:"'"+SN2+"'!$"+cl+'$3',name:t,valRef:"'"+SN2+"'!$"+cl+'$4:$'+cl+'$'+(3+np),
       vals:P.map(function(p){return p.cells[t]?Math.round(p.cells[t].per*100)/100:null;}),color:PAL[j%PAL.length].slice(1).toUpperCase()};})});
@@ -1514,7 +1571,7 @@ function buildXlsx(A){
   var r5=[[S('نمودارهای مقایسه‌ای (قابل ویرایش؛ به داده‌های برگه «'+SN2+'» وصل‌اند)',5)]];
   var W=function(a){return a;};
   var cw1=[26].concat(T.map(function(){return 16;}),[18,16]);
-  var cw2=[26].concat(T.map(function(){return 14;}),[18,10,8,12]);
+  var cw2=[26].concat(T.map(function(){return 14;}),[16,12,14,16,10,8,12]);
   var cw3=[26].concat(sites.fields.map(function(){return 16;}));
   var files=[
    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
@@ -1530,7 +1587,7 @@ function buildXlsx(A){
    {name:'xl/worksheets/sheet1.xml',data:sheetXml(r1,{widths:cw1,freeze:3})},
    {name:'xl/worksheets/sheet2.xml',data:sheetXml(r2,{widths:cw2,freeze:3,first:true})},
    {name:'xl/worksheets/sheet3.xml',data:sheetXml(r3,{widths:cw3,freeze:3})},
-   {name:'xl/worksheets/sheet4.xml',data:sheetXml(r4,{widths:[8,24,14,10,12,48,48,48]})},
+   {name:'xl/worksheets/sheet4.xml',data:sheetXml(r4,{widths:[8,24,12,12,14,10,12,48,48,48]})},
    {name:'xl/worksheets/sheet5.xml',data:sheetXml(r5,{drawing:true,widths:[16,16,16,16,16,16,16,16,16,16,16]})},
    {name:'xl/worksheets/_rels/sheet5.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'},
    {name:'xl/drawings/drawing1.xml',data:drawing},
@@ -1543,7 +1600,7 @@ function buildXlsx(A){
 /* ---------- comparison screen ---------- */
 var cfg={metric:'final',type:'bar',title:'',sort:true,over:{}};
 function metricList(A){
-  var l=[{k:'final',n:'امتیاز نهایی (از ۲۰)',max:20},{k:'pct',n:'درصد امتیاز',max:100},{k:'avgTotal',n:'میانگین جمع امتیازات',max:0}];
+  var l=[{k:'final',n:'امتیاز نهایی با تأثیر امکانات (از ۲۰)',max:20},{k:'base',n:'امتیاز ارزیابی بدون امکانات (از ۲۰)',max:20},{k:'pct',n:'درصد امتیاز نهایی',max:100},{k:'avgTotal',n:'میانگین جمع امتیازات',max:0}];
   A.topics.forEach(function(t){l.push({k:'t:'+t,n:'موضوع: '+t+' (از ۲۰)',max:20});});
   sites.fields.forEach(function(f){l.push({k:'f:'+f.id,n:'امکانات: '+(f.label||'بدون نام'),max:0});});
   return l;
@@ -1556,7 +1613,7 @@ function chartRows(A){
     A.allPlaces.forEach(function(p){var n=fnum(fieldVal(p,fid));if(!isNaN(n))rows.push({n:p,v:n});});
   }else{
     A.places.forEach(function(p){
-      var v=k==='final'?p.avgScore:k==='pct'?p.pct:k==='avgTotal'?p.avgTotal:(p.cells[k.slice(2)]?p.cells[k.slice(2)].per:null);
+      var v=k==='final'?p.final:k==='base'?p.avgScore:k==='pct'?p.pct:k==='avgTotal'?p.avgTotal:(p.cells[k.slice(2)]?p.cells[k.slice(2)].per:null);
       if(v!=null)rows.push({n:p.name,v:Math.round(v*100)/100});
     });
   }
@@ -1613,6 +1670,13 @@ function renderCmp(){
   sites.fields.forEach(function(f){
     head.append(el('th',{},
       el('input',{type:'text',class:'fh',value:f.label,'aria-label':'نام گزینه',oninput:function(e){f.label=e.target.value;saveSites();}}),
+      (function(){
+        var sel=el('select',{class:'fr','aria-label':'نقش '+f.label});
+        ROLES.forEach(function(r){sel.append(el('option',{value:r[0],text:r[1]}));});
+        sel.value=roleOf(f);
+        sel.addEventListener('change',function(){f.role=sel.value;saveSites();var y=$('#cmp').scrollTop;renderCmp();$('#cmp').scrollTop=y;});
+        return sel;
+      })(),
       el('button',{type:'button',class:'link-danger',text:'حذف',onclick:confirmTap(function(){
         sites.fields=sites.fields.filter(function(x){return x.id!==f.id;});saveSites();renderCmp();
       })})));
@@ -1630,9 +1694,10 @@ function renderCmp(){
   s2.append(el('div',{class:'scr'},el('table',{class:'ct fac'},el('thead',{},head),tb)));
   if(!A.allPlaces.length)s2.append(el('p',{class:'hint',text:'پس از ذخیره‌ی ارزیابی با عنوان دوم، بخش‌ها اینجا می‌آیند.'}));
   var nl=el('input',{type:'text',id:'new-field',placeholder:'مثلاً تعداد نگهبان',autocomplete:'off','aria-label':'نام گزینه‌ی جدید'});
+  s2.append(el('p',{class:'hint',text:'برای هر گزینه زیر عنوانش نقش را انتخاب کنید: «بار کاری» (مثل کیلومتر و تعداد ایستگاه: هرچه بیشتر، کار سخت‌تر)، «امکانات» (مثل نیرو، ماشین، دوربین: هرچه بیشتر، شرایط بهتر) یا «بی‌اثر». نقش‌ها در رتبه‌بندی تأثیر می‌گذارند.'}));
   s2.append(el('div',{class:'date-row'},nl,el('button',{type:'button',class:'btn',text:'+ افزودن گزینه',onclick:function(){
     var v=nl.value.trim();if(!v)return;
-    sites.fields.push({id:'f_'+uid(),label:v});saveSites();renderCmp();
+    sites.fields.push({id:'f_'+uid(),label:v,role:'none'});saveSites();renderCmp();
   }})));
   root.append(s2);
 
@@ -1640,10 +1705,15 @@ function renderCmp(){
   var s3=csec('مقایسه و رتبه‌بندی');
   if(A.places.length){
     var rk=byRank(A);
-    s3.append(tblNode(['رتبه','بخش','امتیاز نهایی (از ۲۰)','درصد','وضعیت'],rk.map(function(p){
-      return {cls:p.rank===1?'top1':'',c:[{text:nf(p.rank),cls:'b'},{text:p.name,cls:'l'},{text:f2(p.avgScore),cls:'b'},{text:f2(p.pct)+'٪'},p.grade]};
+    var wl=el('span',{class:'b',text:nf(Math.round(wOf()*100))+'٪'});
+    var wr=el('input',{type:'range',min:'0',max:'60',step:'5',value:String(Math.round(wOf()*100)),id:'w-range','aria-label':'تأثیر امکانات در رتبه',
+      oninput:function(e){wl.textContent=nf(+e.target.value)+'٪';},
+      onchange:function(e){sites.w=(+e.target.value)/100;saveSites();var y=$('#cmp').scrollTop;renderCmp();$('#cmp').scrollTop=y;}});
+    s3.append(el('label',{class:'cap',for:'w-range'},'تأثیر امکانات و بار کاری در رتبه‌بندی: ',wl),wr);
+    s3.append(tblNode(['رتبه','بخش','امتیاز ارزیابی','ضریب امکانات','امتیاز نهایی','درصد','وضعیت','رتبه بدون امکانات'],rk.map(function(p){
+      return {cls:p.rank===1?'top1':'',c:[{text:nf(p.rank),cls:'b'},{text:p.name,cls:'l'},f2(p.avgScore),{text:p.hasFac?f2(p.factor):'—'},{text:f2(p.final),cls:'b'},{text:f2(p.pct)+'٪'},p.grade,nf(p.rankBase)]};
     })));
-    s3.append(el('p',{class:'hint',text:'امتیاز نهایی هر بخش، میانگین امتیاز موضوع‌های آن (هر موضوع: میانگین امتیاز معیارها از ۲۰) است. رتبه بر اساس همین امتیاز داده می‌شود.'}));
+    s3.append(el('p',{class:'hint',text:'امتیاز ارزیابی، میانگین امتیاز موضوع‌های هر بخش است. ضریب امکانات با مقایسه‌ی امکانات و بار کاری هر بخش با میانگین بخش‌ها ساخته می‌شود: بالاتر از ۱ یعنی بخش با امکانات کمتر یا بار کاری بیشتر کار کرده و امتیازش ارزش بیشتری دارد، پایین‌تر از ۱ یعنی امکانات بیشتر یا بار کاری کمتر. امتیاز نهایی ترکیبی از امتیاز ارزیابی و امتیاز تعدیل‌شده است و درصد تأثیر را با لغزنده‌ی بالا تنظیم می‌کنید. نقش هر گزینه (بار کاری، امکانات یا بی‌اثر) را در جدول امکانات انتخاب کنید. اگر برای بخشی امکانات ننوشته باشید، ضریب آن ۱ می‌شود.'}));
     s3.append(el('h4',{text:'امتیاز هر موضوع (از ۲۰)'}));
     s3.append(tblNode(['بخش'].concat(A.topics),A.places.map(function(p){
       return [p.name].concat(A.topics.map(function(t){return p.cells[t]?f2(p.cells[t].per):'—';}));
@@ -1659,7 +1729,7 @@ function renderCmp(){
   /* 4: strengths and weaknesses */
   var s4=csec('نقاط قوت و ضعف');
   byRank(A).forEach(function(p){
-    var card=el('div',{class:'pc'},el('b',{text:nf(p.rank)+'. '+p.name+' — '+f2(p.avgScore)+' از ۲۰ ('+p.grade+')'}));
+    var card=el('div',{class:'pc'},el('b',{text:nf(p.rank)+'. '+p.name+' — '+f2(p.final)+' از ۲۰ ('+p.grade+')'}));
     card.append(el('div',{class:'cap',text:'نقاط قوت'}));
     card.append(p.strong.length?el('ul',{},p.strong.map(function(s){return el('li',{text:s.txt});})):el('p',{class:'hint',text:'مورد مشخصی نیست.'}));
     card.append(el('div',{class:'cap',text:'نقاط ضعف'}));
@@ -1760,7 +1830,8 @@ function buildReportPrint(A){
   root.append(el('h1',{text:'گزارش مقایسه عملکرد بخش‌ها'}),el('h1',{class:'sub',text:'تاریخ گزارش: '+todayFa()}),el('div',{class:'rule'}));
   var rk=byRank(A);
   root.append(el('h2',{class:'h1c',text:'رتبه‌بندی بخش‌ها'}),
-    table(['رتبه','بخش','امتیاز نهایی (از ۲۰)','درصد','وضعیت'],rk.map(function(p){return [{text:nf(p.rank),cls:'b'},{text:p.name,cls:'tl'},{text:f2(p.avgScore),cls:'b'},f2(p.pct)+'٪',p.grade];})));
+    table(['رتبه','بخش','امتیاز ارزیابی','ضریب امکانات','امتیاز نهایی','درصد','وضعیت'],rk.map(function(p){return [{text:nf(p.rank),cls:'b'},{text:p.name,cls:'tl'},f2(p.avgScore),p.hasFac?f2(p.factor):'—',{text:f2(p.final),cls:'b'},f2(p.pct)+'٪',p.grade];})),
+    el('p',{class:'pnote',text:'امتیاز نهایی ترکیبی از امتیاز ارزیابی و امتیاز تعدیل‌شده بر پایه‌ی امکانات و بار کاری هر بخش است (تأثیر امکانات: '+nf(Math.round(wOf()*100))+'٪). ضریب بالاتر از ۱ یعنی امکانات کمتر یا بار کاری بیشتر.'}));
   root.append(el('h2',{class:'h2c',text:'جمع امتیازات هر بخش'}),
     table(['بخش'].concat(A.topics,['میانگین جمع']),A.places.map(function(p){
       return [p.name].concat(A.topics.map(function(t){var c=p.cells[t];return c?nf(c.sum)+' از '+nf(c.max):'—';}),[{text:f2(p.avgTotal),cls:'b'}]);})));
@@ -1774,7 +1845,7 @@ function buildReportPrint(A){
   root.append(el('h2',{class:'h5c',text:'نمودار مقایسه‌ای'}),cv);
   root.append(el('h2',{class:'h1c',text:'نقاط قوت و ضعف'}));
   rk.forEach(function(p){
-    var box=el('div',{class:'pbox'},el('b',{text:nf(p.rank)+'. '+p.name+' — '+f2(p.avgScore)+' از ۲۰ ('+p.grade+')'}));
+    var box=el('div',{class:'pbox'},el('b',{text:nf(p.rank)+'. '+p.name+' — '+f2(p.final)+' از ۲۰ ('+p.grade+')'}));
     function lst(lbl,arr){box.append(el('div',{class:'pl',text:lbl}));if(arr.length)box.append(el('ul',{},arr.map(function(s){return el('li',{text:s});})));else box.append(el('div',{text:'مورد مشخصی نیست.'}));}
     lst('نقاط قوت',p.strong.map(function(s){return s.txt;}));
     lst('نقاط ضعف',p.weak.map(function(s){return s.txt;}));
@@ -1793,6 +1864,89 @@ function exportReportPdf(){
 }
 function openCmp(){rememberTitles();rememberPhrases();renderCmp();$('#cmp').hidden=false;$('#cmp').scrollTop=0;document.body.classList.add('cmp-open');}
 function closeCmp(){$('#cmp').hidden=true;document.body.classList.remove('cmp-open');}
+
+
+/* ---------- Jalali calendar ---------- */
+function jdiv(a,b){return ~~(a/b);}
+function jmod(a,b){return a-~~(a/b)*b;}
+function jalCal(jy,noLeap){
+  var br=[-61,9,38,199,426,686,756,818,1111,1181,1210,1635,2060,2097,2192,2262,2324,2394,2456,3178];
+  var bl=br.length, gy=jy+621, leapJ=-14, jp=br[0], jm, jump=0, leap, leapG, march, n, i;
+  for(i=1;i<bl;i++){
+    jm=br[i];jump=jm-jp;
+    if(jy<jm)break;
+    leapJ+=jdiv(jump,33)*8+jdiv(jmod(jump,33),4);
+    jp=jm;
+  }
+  n=jy-jp;
+  leapJ+=jdiv(n,33)*8+jdiv(jmod(n,33)+3,4);
+  if(jmod(jump,33)===4&&jump-n===4)leapJ+=1;
+  leapG=jdiv(gy,4)-jdiv((jdiv(gy,100)+1)*3,4)-150;
+  march=20+leapJ-leapG;
+  if(noLeap)return {gy:gy,march:march};
+  if(jump-n<6)n=n-jump+jdiv(jump+4,33)*33;
+  leap=jmod(jmod(n+1,33)-1,4);
+  if(leap===-1)leap=4;
+  return {leap:leap,gy:gy,march:march};
+}
+function g2d(gy,gm,gd){
+  var d=jdiv((gy+jdiv(gm-8,6)+100100)*1461,4)+jdiv(153*jmod(gm+9,12)+2,5)+gd-34840408;
+  return d-jdiv(jdiv(gy+100100+jdiv(gm-8,6),100)*3,4)+752;
+}
+function d2g(jdn){
+  var j=4*jdn+139361631;
+  j=j+jdiv(jdiv(4*jdn+183187720,146097)*3,4)*4-3908;
+  var i=jdiv(jmod(j,1461),4)*5+308;
+  var gd=jdiv(jmod(i,153),5)+1, gm=jmod(jdiv(i,153),12)+1, gy=jdiv(j,1461)-100100+jdiv(8-gm,6);
+  return {gy:gy,gm:gm,gd:gd};
+}
+function j2d(jy,jm,jd){var r=jalCal(jy,true);return g2d(r.gy,3,r.march)+(jm-1)*31-jdiv(jm,7)*(jm-7)+jd-1;}
+function d2j(jdn){
+  var gy=d2g(jdn).gy, jy=gy-621, r=jalCal(jy,false), j1=g2d(gy,3,r.march), k=jdn-j1, jm, jd;
+  if(k>=0){
+    if(k<=185){return {jy:jy,jm:1+jdiv(k,31),jd:jmod(k,31)+1};}
+    k-=186;
+  }else{jy-=1;k+=179;if(r.leap===1)k+=1;}
+  jm=7+jdiv(k,30);jd=jmod(k,30)+1;
+  return {jy:jy,jm:jm,jd:jd};
+}
+var JMONTH=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+function jLen(y,m){return m<=6?31:(m<=11?30:(jalCal(y,false).leap===0?30:29));}
+function jDow(y,m){var g=d2g(j2d(y,m,1));return (new Date(g.gy,g.gm-1,g.gd).getDay()+1)%7;}
+function jToday(){var g=new Date(),j=d2j(g2d(g.getFullYear(),g.getMonth()+1,g.getDate()));return {y:j.jy,m:j.jm,d:j.jd};}
+function jFmt(y,m,d){function z(n){return ('۰'+nf(n)).slice(-2);}return nf(y)+'/'+z(m)+'/'+z(d);}
+function jParse(str){var t=toLatin(str||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);return t?{y:+t[1],m:+t[2],d:+t[3]}:null;}
+window.__jal={d2j:d2j,g2d:g2d,jLen:jLen};
+function showCal(cur,onPick){
+  var td=jToday(), sel=jParse(cur), v=sel&&sel.m>=1&&sel.m<=12?{y:sel.y,m:sel.m}:{y:td.y,m:td.m};
+  var body=el('div',{});
+  function paint(){
+    body.replaceChildren();
+    function nav(txt,dy,dm,label){
+      return el('button',{type:'button',class:'btn cal-n',text:txt,'aria-label':label,onclick:function(){
+        v.m+=dm;v.y+=dy;if(v.m>12){v.m=1;v.y++;}if(v.m<1){v.m=12;v.y--;}paint();}});
+    }
+    body.append(el('div',{class:'cal-h'},nav('»',-1,0,'سال قبل'),nav('›',0,-1,'ماه قبل'),
+      el('b',{text:JMONTH[v.m-1]+' '+nf(v.y)}),nav('‹',0,1,'ماه بعد'),nav('«',1,0,'سال بعد')));
+    var g=el('div',{class:'cal'});
+    ['ش','ی','د','س','چ','پ','ج'].forEach(function(w){g.append(el('span',{class:'cal-w',text:w}));});
+    var off=jDow(v.y,v.m), len=jLen(v.y,v.m), i;
+    for(i=0;i<off;i++)g.append(el('span',{}));
+    for(i=1;i<=len;i++){
+      (function(d){
+        var isSel=sel&&sel.y===v.y&&sel.m===v.m&&sel.d===d, isTd=td.y===v.y&&td.m===v.m&&td.d===d;
+        g.append(el('button',{type:'button',class:'cal-d'+(isSel?' on':'')+(isTd?' td':''),text:nf(d),
+          onclick:function(){onPick(jFmt(v.y,v.m,d));closeSheet();}}));
+      })(i);
+    }
+    body.append(g,el('div',{class:'acts'},
+      el('button',{type:'button',class:'btn',text:'امروز',onclick:function(){onPick(jFmt(td.y,td.m,td.d));closeSheet();}}),
+      el('button',{type:'button',class:'btn',text:'پاک کردن',onclick:function(){onPick('');closeSheet();}}),
+      el('button',{type:'button',class:'btn',text:'بستن',onclick:closeSheet})));
+  }
+  paint();
+  openSheet(el('div',{},el('h3',{text:'انتخاب تاریخ'}),body));
+}
 
 /* ---------- wiring ---------- */
 $('#backup').addEventListener('click',doBackup);
@@ -1826,7 +1980,11 @@ makeCombo(inEv,$('#ev-toggle'),function(q){
 
 $('#notes').addEventListener('input',function(e){state.notes=e.target.value;grow(e.target);changed();});
 $('#eval-date').addEventListener('input',function(e){state.evalDate=e.target.value;changed();});
-$('#today').addEventListener('click',function(){state.evalDate=todayFa();$('#eval-date').value=state.evalDate;changed();});
+$('#today').addEventListener('click',function(){var t=jToday();state.evalDate=jFmt(t.y,t.m,t.d);$('#eval-date').value=state.evalDate;changed();});
+$('#cal-btn').addEventListener('click',function(){
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  showCal(state.evalDate,function(v){state.evalDate=v;$('#eval-date').value=v;changed();});
+});
 ['resp','dep'].forEach(function(key){
   $('#add-row-'+key).addEventListener('click',function(){
     state[key].rows.push({id:uid(),cells:{}});
@@ -1862,6 +2020,15 @@ document.addEventListener('focusout',function(){
     var a=document.activeElement;
     if(!(a&&a.matches&&a.matches('input,textarea')))document.body.classList.remove('typing');
   },150);
+});
+
+document.addEventListener('keydown',function(e){
+  var t=e.target;
+  if(e.key==='Enter'&&t&&t.matches&&t.matches('input[type=text]')&&!t.closest('#sheet')){e.preventDefault();t.blur();}
+});
+document.addEventListener('click',function(e){
+  var a=document.activeElement;
+  if(a&&a.matches&&a.matches('input,textarea')&&!e.target.closest('input,textarea,select,label,.dd,.cb'))a.blur();
 });
 
 var d=readDraft();
